@@ -16,6 +16,8 @@ func NewRouter(
 
 	router.Route("/campaigns", func(r chi.Router) {
 		r.Post("/", campaignHandler.Create)
+		r.Get("/", campaignHandler.List)
+
 		r.Route("/{id}", func(r chi.Router) {
 			r.Get("/", campaignHandler.Get)
 		})

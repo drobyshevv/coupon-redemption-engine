@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"uuid"
 
+	"github.com/drobyshevv/coupon-redemption-engine/internal/controller/pagination"
 	"github.com/drobyshevv/coupon-redemption-engine/internal/domain"
 	errs "github.com/drobyshevv/coupon-redemption-engine/internal/errors"
 	"github.com/jackc/pgx/v5"
@@ -84,4 +85,57 @@ func (a *CompaignAdapter) Create(ctx context.Context, input domain.CampaignCreat
 	}
 
 	return &campaign, nil
+}
+
+func (a *CompaignAdapter) List(ctx context.Context, paginationParams pagination.PaginationParams) (pagination.PaginatedResponse[domain.Campaign], error) {
+	const op = "postgres.campaign.List"
+
+	campaigns := make([]domain.Campaign, 0)
+
+	rows, err := a.pool.Query(ctx, `
+		SELECT 
+			id,
+			code,
+			discount_percent,
+			max_redemptions,
+			redeemed_count,
+			user_limit,
+			created_at
+		FROM campaigns
+		ORDER BY created_at DESC, id DESC
+		LIMIT $1 OFFSET $2;
+	`, paginationParams.Limit, paginationParams.Offset())
+	if err != nil {
+		return pagination.PaginatedResponse[domain.Campaign]{}, fmt.Errorf("%s: %w", op, err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var campaign domain.Campaign
+		err := rows.Scan(
+			&campaign.ID,
+			&campaign.Code,
+			&campaign.DiscountPercent,
+			&campaign.MaxRedemptions,
+			&campaign.RedeemedCount,
+			&campaign.UserLimit,
+			&campaign.CreatedAt,
+		)
+		if err != nil {
+			return pagination.PaginatedResponse[domain.Campaign]{}, fmt.Errorf("%s: %w", op, err)
+		}
+		campaigns = append(campaigns, campaign)
+	}
+
+	if err := rows.Err(); err != nil {
+		return pagination.PaginatedResponse[domain.Campaign]{}, fmt.Errorf("%s: %w", op, err)
+	}
+
+	totalRecords := 0
+	err = a.pool.QueryRow(ctx, `SELECT COUNT(*) FROM campaigns;`).Scan(&totalRecords)
+	if err != nil {
+		return pagination.PaginatedResponse[domain.Campaign]{}, fmt.Errorf("%s: %w", op, err)
+	}
+
+	return *pagination.NewPaginatedResponse(campaigns, totalRecords, &paginationParams), nil
 }
