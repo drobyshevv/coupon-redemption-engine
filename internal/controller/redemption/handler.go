@@ -12,18 +12,18 @@ import (
 type RedemptionHandler struct {
 	log       *slog.Logger
 	validator *validator.Validate
-	adapter   RedemptionAdapter
+	usecase   RedemptionUseCase
 }
 
-func New(log *slog.Logger, validator *validator.Validate, usecase RedemptionAdapter) *RedemptionHandler {
+func New(log *slog.Logger, validator *validator.Validate, usecase RedemptionUseCase) *RedemptionHandler {
 	return &RedemptionHandler{
 		log:       log,
 		validator: validator,
-		adapter:   usecase,
+		usecase:   usecase,
 	}
 }
 
-type RedemptionAdapter interface {
-	Create(ctx context.Context, input domain.CreateRedemptionInput) (*domain.Redemption, error)
-	Cancel(ctx context.Context, redemptionID uuid.UUID) (*domain.CancelRedemptionOutput, error)
+type RedemptionUseCase interface {
+	Activate(ctx context.Context, input domain.ActivateRedemptionInput) (*domain.Redemption, error)
+	Cancel(ctx context.Context, redemptionID uuid.UUID) (*domain.Redemption, error)
 }
