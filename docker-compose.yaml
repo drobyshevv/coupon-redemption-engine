@@ -10,6 +10,8 @@ services:
     depends_on:
       migrator:
         condition: service_completed_successfully
+      rabbitmq:
+        condition: service_started 
   
   migrator:
     build:
@@ -45,6 +47,19 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+    ports:
+      - "5672:5672"   
+      - "15672:15672"
+    volumes:
+      - rabbit_data:/var/lib/rabbitmq
+    restart: always
       
 volumes:
   postgres_data:
+  rabbit_data:
