@@ -5,14 +5,24 @@ import (
 
 	"github.com/drobyshevv/coupon-redemption-engine/internal/controller/campaign"
 	"github.com/drobyshevv/coupon-redemption-engine/internal/controller/redemption"
+	"github.com/drobyshevv/coupon-redemption-engine/internal/metrics"
 	"github.com/go-chi/chi/v5"
+	chimiddleware "github.com/go-chi/chi/v5/middleware"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 func NewRouter(
 	campaignHandler *campaign.CampaignHandler,
 	redemptionHandler *redemption.RedemptionHandler,
+	metricsCol *metrics.Collector,
 ) http.Handler {
 	router := chi.NewRouter()
+
+	router.Use(chimiddleware.Logger)
+
+	router.Use(metrics.MetricsMiddleware(metricsCol))
+
+	router.Handle("/metrics", promhttp.Handler())
 
 	router.Route("/campaigns", func(r chi.Router) {
 		r.Post("/", campaignHandler.Create)

@@ -5,19 +5,22 @@ import (
 	"uuid"
 
 	"github.com/drobyshevv/coupon-redemption-engine/internal/domain"
+	"github.com/drobyshevv/coupon-redemption-engine/internal/metrics"
 	"github.com/drobyshevv/coupon-redemption-engine/internal/uow"
 	"github.com/jackc/pgx/v5"
 )
 
 type RedemptionUseCase struct {
 	uow               *uow.UnitOfWork
+	metrics           *metrics.Collector
 	redemptionAdapter RedemptionAdapter
 	outboxAdapter     OutBoxAdapter
 }
 
-func NewUseCase(uow *uow.UnitOfWork, redemptionAdapter RedemptionAdapter, outboxAdapter OutBoxAdapter) *RedemptionUseCase {
+func NewUseCase(uow *uow.UnitOfWork, metrics *metrics.Collector, redemptionAdapter RedemptionAdapter, outboxAdapter OutBoxAdapter) *RedemptionUseCase {
 	return &RedemptionUseCase{
 		uow:               uow,
+		metrics:           metrics,
 		redemptionAdapter: redemptionAdapter,
 		outboxAdapter:     outboxAdapter,
 	}

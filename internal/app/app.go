@@ -17,6 +17,7 @@ import (
 	"github.com/drobyshevv/coupon-redemption-engine/internal/controller"
 	campaignhandler "github.com/drobyshevv/coupon-redemption-engine/internal/controller/campaign"
 	redemptionhandler "github.com/drobyshevv/coupon-redemption-engine/internal/controller/redemption"
+	"github.com/drobyshevv/coupon-redemption-engine/internal/metrics"
 	outboxprocessor "github.com/drobyshevv/coupon-redemption-engine/internal/outbox"
 	"github.com/drobyshevv/coupon-redemption-engine/internal/uow"
 	redemptionusecase "github.com/drobyshevv/coupon-redemption-engine/internal/usecase/redemption"
@@ -46,15 +47,16 @@ func NewApp(log *slog.Logger, cfg config.Config) (*App, error) {
 	outboxAdapter := outbox.New(pool)
 
 	uow := uow.NewUnitOfWork(pool)
+	mtrx := metrics.NewCollector()
 
-	redemptionUseCase := redemptionusecase.NewUseCase(uow, redemptionAdapter, outboxAdapter)
+	redemptionUseCase := redemptionusecase.NewUseCase(uow, mtrx, redemptionAdapter, outboxAdapter)
 
 	validator := validator.New()
 
 	campaignHandler := campaignhandler.New(log, validator, campaignAdapter)
 	redemptionHanderl := redemptionhandler.New(log, validator, redemptionUseCase)
 
-	router := controller.NewRouter(campaignHandler, redemptionHanderl)
+	router := controller.NewRouter(campaignHandler, redemptionHanderl, mtrx)
 
 	server := &http.Server{
 		Addr:    fmt.Sprintf(":%d", cfg.Server.Port),
