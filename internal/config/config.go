@@ -2,9 +2,7 @@ package config
 
 import (
 	"errors"
-	"flag"
 	"fmt"
-	"os"
 
 	"github.com/ilyakaznacheev/cleanenv"
 )
@@ -13,6 +11,7 @@ type Config struct {
 	Env    string     `yaml:"env" env:"ENV"`
 	Server HttpServer `yaml:"http-server"`
 	DB     DataBase   `yaml:"db"`
+	RMQ    RabbitMQ   `yaml:"rabbitmq"`
 }
 
 type HttpServer struct {
@@ -29,6 +28,14 @@ type DataBase struct {
 	SslMode  string `yaml:"sslmode" env:"POSTGRES_SSLMODE" env-default:"disable"`
 }
 
+type RabbitMQ struct {
+	Host     string `yaml:"host" env:"RABBITMQ_HOST" env-default:"localhost"`
+	Port     int    `yaml:"port" env:"RABBITMQ_PORT" env-default:"5672"`
+	User     string `yaml:"user" env:"RABBITMQ_USER" env-default:"guest"`
+	Password string `yaml:"password" env:"RABBITMQ_PASSWORD" env-default:"guest"`
+	Exchange string `yaml:"exchange" env:"RABBITMQ_EXCHANGE" env-default:"coupon_events"`
+}
+
 func BuildDSN(db DataBase) string {
 	return fmt.Sprintf(
 		"postgres://%s:%s@%s:%d/%s?sslmode=%s",
@@ -39,6 +46,10 @@ func BuildDSN(db DataBase) string {
 		db.Name,
 		db.SslMode,
 	)
+}
+
+func BuildRabbitMQDSN(rmq RabbitMQ) string {
+	return fmt.Sprintf("amqp://%s:%s@%s:%d/", rmq.User, rmq.Password, rmq.Host, rmq.Port)
 }
 
 func MustLoadConfig() *Config {
@@ -55,6 +66,7 @@ func MustLoadConfig() *Config {
 	return &cfg
 }
 
+/*
 func fetchConfigPath() string {
 	var path string
 
@@ -67,6 +79,7 @@ func fetchConfigPath() string {
 
 	return path
 }
+*/
 
 func validator(cfg Config) error {
 	if cfg.Server.Port < 1 {
@@ -77,6 +90,12 @@ func validator(cfg Config) error {
 	}
 	if cfg.DB.Password == "" {
 		return errors.New("db password must not be empty")
+	}
+	if cfg.RMQ.Exchange == "" {
+		return errors.New("rabbitmq exchange name must not be empty")
+	}
+	if cfg.RMQ.Host == "" {
+		return errors.New("rabbitmq host must not be empty")
 	}
 	return nil
 }

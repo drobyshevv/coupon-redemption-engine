@@ -8,7 +8,7 @@ import (
 
 	"github.com/drobyshevv/coupon-redemption-engine/internal/domain"
 	errs "github.com/drobyshevv/coupon-redemption-engine/internal/errors"
-	"github.com/jackc/pgx"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -23,18 +23,12 @@ func New(pool *pgxpool.Pool) *RedemptionAdapter {
 	}
 }
 
-func (a *RedemptionAdapter) Create(ctx context.Context, input domain.CreateRedemptionInput) (*domain.Redemption, error) {
-	const op = "postgres.redemption.Create"
-
-	tx, err := a.pool.Begin(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", op, err)
-	}
-	defer tx.Rollback(ctx)
+func (a *RedemptionAdapter) Activate(ctx context.Context, tx pgx.Tx, input domain.ActivateRedemptionInput) (*domain.Redemption, error) {
+	const op = "postgres.redemption.Activate"
 
 	campaign := domain.Campaign{}
 
-	err = tx.QueryRow(ctx, `
+	err := tx.QueryRow(ctx, `
 		SELECT 
 			id,
 			code,
@@ -86,6 +80,7 @@ func (a *RedemptionAdapter) Create(ctx context.Context, input domain.CreateRedem
 
 	redemption := &domain.Redemption{}
 	redemption.DiscountPercent = campaign.DiscountPercent
+	redemption.CampaignCode = campaign.Code
 
 	err = tx.QueryRow(ctx, `
 	INSERT INTO redemptions (campaign_id, user_id, order_id)
@@ -121,34 +116,30 @@ func (a *RedemptionAdapter) Create(ctx context.Context, input domain.CreateRedem
 		return nil, fmt.Errorf("%s: %w", op, errs.ErrCampaignNotFound)
 	}
 
-	if err := tx.Commit(ctx); err != nil {
-		return nil, fmt.Errorf("%s: %w", op, err)
-	}
-
 	return redemption, nil
 }
 
-func (a *RedemptionAdapter) Cancel(ctx context.Context, id uuid.UUID) (*domain.CancelRedemptionOutput, error) {
+func (a *RedemptionAdapter) Cancel(ctx context.Context, tx pgx.Tx, redemptionID uuid.UUID) (*domain.Redemption, error) {
 	const op = "postgres.redemption.Cancel"
 
-	tx, err := a.pool.Begin(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", op, err)
-	}
-	defer tx.Rollback(ctx)
-
-	cancelRedemption := domain.CancelRedemptionOutput{}
+	redemption := domain.Redemption{}
 	var campaignID uuid.UUID
 
-	err = tx.QueryRow(ctx, `
-	SELECT id, campaign_id, status, cancelled_at FROM redemptions
-	WHERE id = $1
-	FOR UPDATE;
-	`, id).Scan(
-		&cancelRedemption.ID,
+	err := tx.QueryRow(ctx, `
+	SELECT r.id, r.campaign_id, r.user_id, r.order_id, r.status, r.created_at, r.cancelled_at, c.code
+        FROM redemptions r
+        JOIN campaigns c ON c.id = r.campaign_id
+        WHERE r.id = $1
+        FOR UPDATE
+	`, redemptionID).Scan(
+		&redemption.ID,
 		&campaignID,
-		&cancelRedemption.Status,
-		&cancelRedemption.CancelledAt,
+		&redemption.UserID,
+		&redemption.OrderID,
+		&redemption.Status,
+		&redemption.CreatedAt,
+		&redemption.CancelledAt,
+		&redemption.CampaignCode,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -157,7 +148,7 @@ func (a *RedemptionAdapter) Cancel(ctx context.Context, id uuid.UUID) (*domain.C
 		return nil, fmt.Errorf("%s: %w", op, err)
 	}
 
-	if cancelRedemption.Status == "cancelled" || cancelRedemption.CancelledAt != nil {
+	if redemption.Status == "cancelled" || redemption.CancelledAt != nil {
 		return nil, fmt.Errorf("%s: %w", op, errs.ErrRedemptionAlreadyCancelled)
 	}
 
@@ -166,10 +157,10 @@ func (a *RedemptionAdapter) Cancel(ctx context.Context, id uuid.UUID) (*domain.C
 	SET status = 'cancelled', cancelled_at = now()
 	WHERE id = $1
 	RETURNING status, cancelled_at`,
-		cancelRedemption.ID,
+		redemption.ID,
 	).Scan(
-		&cancelRedemption.Status,
-		&cancelRedemption.CancelledAt,
+		&redemption.Status,
+		&redemption.CancelledAt,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", op, err)
@@ -202,9 +193,5 @@ func (a *RedemptionAdapter) Cancel(ctx context.Context, id uuid.UUID) (*domain.C
 		return nil, errs.ErrCampaignRedemptionCountInvalid
 	}
 
-	if err := tx.Commit(ctx); err != nil {
-		return nil, fmt.Errorf("%s: %w", op, err)
-	}
-
-	return &cancelRedemption, nil
+	return &redemption, nil
 }

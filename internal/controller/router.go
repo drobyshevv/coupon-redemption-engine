@@ -24,7 +24,7 @@ func NewRouter(
 	})
 
 	router.Route("/redemptions", func(r chi.Router) {
-		r.Post("/", redemptionHandler.Create)
+		r.Post("/", redemptionHandler.Activate)
 		r.Route("/{id}", func(r chi.Router) {
 			r.Post("/cancel", redemptionHandler.Cancel)
 		})

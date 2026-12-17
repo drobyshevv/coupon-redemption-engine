@@ -23,7 +23,7 @@ func (h *RedemptionHandler) Cancel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	response, err := h.adapter.Cancel(r.Context(), id)
+	response, err := h.usecase.Cancel(r.Context(), id)
 	if err != nil {
 		switch {
 		case errors.Is(err, errs.ErrRedemptionNotFound):

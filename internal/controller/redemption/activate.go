@@ -10,12 +10,12 @@ import (
 	errs "github.com/drobyshevv/coupon-redemption-engine/internal/errors"
 )
 
-func (h *RedemptionHandler) Create(w http.ResponseWriter, r *http.Request) {
-	const op = "http.redemption.Create"
+func (h *RedemptionHandler) Activate(w http.ResponseWriter, r *http.Request) {
+	const op = "http.redemption.Activate"
 
 	log := h.log.With(slog.String("op", op))
 
-	request := domain.CreateRedemptionInput{}
+	request := domain.ActivateRedemptionInput{}
 
 	err := json.NewDecoder(r.Body).Decode(&request)
 	if err != nil {
@@ -31,7 +31,7 @@ func (h *RedemptionHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	response, err := h.adapter.Create(r.Context(), request)
+	response, err := h.usecase.Activate(r.Context(), request)
 	if err != nil {
 		switch {
 		case errors.Is(err, errs.ErrCampaignNotFound):
