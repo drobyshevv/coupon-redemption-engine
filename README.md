@@ -1,68 +1,89 @@
 # Coupon Redemption Engine
 
-A REST API service for creating discount campaigns and processing coupon redemptions.
+REST API сервис для создания скидочных кампаний и обработки активации купонов с гарантированной доставкой уведомлений во внешние системы через RabbitMQ.
 
-The service manages campaign limits and user redemption limits while ensuring data consistency during concurrent requests.
+Сервис обеспечивает консистентность данных при конкурентных запросах, используя транзакции PostgreSQL и паттерн **Transactional Outbox** для гарантии доставки событий (at-least-once delivery).
 
-## Features
+## Возможности
 
-- Campaign creation and retrieval.
-- Coupon redemption and cancellation.
-- Global redemption limits per campaign.
-- Redemption limits per user.
-- Transactional operations.
-- Concurrent request handling.
+- **Управление кампаниями:** Создание и получение скидочных кампаний с глобальными лимитами и лимитами на пользователя.
+- **Обработка активаций:** Активация и отмена купонов со строгим контролем конкурентности (`SELECT ... FOR UPDATE`).
+- **Надежные уведомления:** Использование паттерна Transactional Outbox для публикации событий `redemption.created` и `redemption.cancelled` в RabbitMQ.
+- **Фоновый процессор:** Асинхронный воркер опрашивает таблицу outbox и публикует сообщения в брокер.
+- **Unit of Work:** Централизованное управление транзакциями между несколькими репозиториями.
+- **Graceful Shutdown:** Корректная остановка фоновых процессов и закрытие соединений при завершении работы.
 
-## Built With
+## Архитектура
 
-- **Go** — application backend
-- **PostgreSQL** — data storage
-- **pgx** — PostgreSQL driver
-- **Chi** — HTTP router
-- **Goose** — database migrations
-- **Docker** — containerization
+### Паттерн Transactional Outbox
 
-## Getting Started
+Для предотвращения рассинхронизации состояний между базой данных и брокером сообщений:
 
-### Prerequisites
+1. Бизнес-логика обновляет таблицу `redemptions`.
+2. В **той же транзакции** записывается событие в таблицу `outbox_events`.
+3. Фоновый процессор периодически выбирает необработанные события из `outbox_events`.
+4. События публикуются в RabbitMQ и помечаются как обработанные.
 
-- Go
+Это гарантирует, что если активация купона сохранена в БД, соответствующее уведомление будет доставлено внешней системе рано или поздно.
+
+### Структура проекта
+```Text
+cmd/
+  server/              # Точка входа приложения
+
+internal/
+  adapter/
+    postgres/          # Реализации репозиториев для PostgreSQL
+      campaign/        # Репозиторий кампаний
+      redemption/      # Репозиторий активаций
+      outbox/          # Репозиторий событий Outbox
+    rabbitmq/          # Публикатор сообщений в RabbitMQ
+  app/                 # Инициализация зависимостей и жизненный цикл сервера
+  config/              # Загрузка конфигурации из окружения
+  controller/          # HTTP хендлеры и маршрутизация
+    campaign/          
+    redemption/        
+  domain/              # Основные бизнес-сущности
+    campaign.go        
+    redemption.go      
+    event.go           
+  errors/              # Пользовательские типы ошибок
+  outbox/              # Фоновый воркер (Processor)
+  uow/                 # Реализация Unit of Work
+  usecase/             # Оркестрация бизнес-логики
+    redemption/        # Сценарии активации и отмены
+
+migrations/            # SQL миграции (Goose)
+```
+
+### Контроль конкурентности
+
+Использует явные блокировки (`FOR UPDATE`) внутри транзакций PostgreSQL для защиты от:
+- Гонок при изменении счетчика `redeemed_count` кампании.
+- Дублирующих активаций для одного пользователя/заказа.
+
+## Технологии
+
+- **Go** — Backend приложения
+- **PostgreSQL** — Хранилище данных и буфер Outbox
+- **RabbitMQ** — Брокер сообщений (Topic Exchange)
+- **pgx** — Высокопроизводительный драйвер PostgreSQL
+- **Chi** — Легковесный HTTP роутер
+- **Goose** — Миграции базы данных
+- **Docker / Docker Compose** — Контейнеризация
+
+## Начало работы
+
+### Предварительные требования
+
+- Go 1.21+
 - Docker
 - Docker Compose
 
-### Run the application
+### Установка
 
-Clone the repository:
+Клонирование репозитория:
 
 ```bash
 git clone https://github.com/drobyshevv/coupon-redemption-engine.git
 cd coupon-redemption-engine
-```
-
-Start the application:
-
-```bash
-docker compose up --build
-```
-
-## Project Structure
-
-```text
-cmd/
-  server/              Application entry point
-
-internal/
-  adapter/
-    postgres/          PostgreSQL adapters
-  app/                 Application initialization
-  config/              Configuration
-  controller/          HTTP handlers and routing
-  domain/              Domain models
-  errors/              Application errors
-
-migrations/            Database migrations
-```
-
-## License
-
-MIT
